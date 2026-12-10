@@ -1,0 +1,4 @@
+# v4.2 AUTO 엔진은 ZIP 원본과 바이트 단위로 같아야 한다(분석기가 SHA-256 으로 확인). 줄바꿈 변환 금지.
+engine/** -text
+# 한글 경로 안전을 위해 CMD 는 CRLF 로 유지
+*.cmd text eol=crlf

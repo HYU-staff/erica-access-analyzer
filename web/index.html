@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="analyzer-token" content="__ANALYZER_TOKEN__">
+<meta name="analyzer-mode" content="__ANALYZER_MODE__">
+<title>ERICA 공간별 출입현황 분석기</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>ERICA 공간별 출입현황 분석기</h1>
+    <p class="sub">보안 출입기록을 분석해 건물·호실별 주간 출입횟수를 확인합니다.</p>
+  </div>
+  <div class="topright">
+    <span id="engineState" class="badge">엔진 v4.2</span>
+    <button id="btnQuit" class="btn ghost hidden" type="button">프로그램 종료</button>
+  </div>
+</header>
+<nav class="steps" aria-label="진행 단계">
+  <span id="step1" class="on">① 파일 선택</span><span id="step2">② 분석 결과</span><span id="step3">③ 엑셀 저장</span>
+</nav>
+
+<main>
+  <section class="card" id="setup">
+    <h2>① 파일 선택과 분석 조건</h2>
+    <div class="grid">
+      <div class="field wide">
+        <span class="label">보안 출입기록 CSV <em>필수</em></span>
+        <label class="drop" id="dropSource" for="fileSource" tabindex="0">
+          <input type="file" id="fileSource" accept=".csv">
+          <span class="drop-main" id="sourceText">출입보안 CSV 선택</span>
+          <span class="drop-sub" id="sourceSub">10만~100만 행 이상 원본도 이 PC 안에서만 처리합니다.</span>
+        </label>
+      </div>
+      <div class="field">
+        <label class="label" for="start">분석 시작일 <em>필수</em></label>
+        <div class="datebox"><input type="text" id="start" inputmode="numeric" autocomplete="off" placeholder="예: 20260301" maxlength="40"><button type="button" class="cal" data-cal="start" title="달력에서 고르기" aria-label="시작일 달력">📅</button><input type="date" class="calpick" id="startCal" tabindex="-1" aria-hidden="true"></div>
+        <span class="ferr" id="startErr"></span>
+      </div>
+      <div class="field">
+        <label class="label" for="end">분석 종료일 <em>필수</em></label>
+        <div class="datebox"><input type="text" id="end" inputmode="numeric" autocomplete="off" placeholder="예: 20260831" maxlength="40"><button type="button" class="cal" data-cal="end" title="달력에서 고르기" aria-label="종료일 달력">📅</button><input type="date" class="calpick" id="endCal" tabindex="-1" aria-hidden="true"></div>
+        <span class="ferr" id="endErr"></span>
+      </div>
+      <div class="field">
+        <span class="label">주간 평균 산정 주수</span>
+        <label class="radio"><input type="radio" name="wmode" value="auto" checked> 자동(선택 기간의 일수 ÷ 7)</label>
+        <label class="radio"><input type="radio" name="wmode" value="manual"> 기존 방식으로 비교(고정 주수)</label>
+        <div class="manualbox hidden" id="manualBox"><input type="number" id="weeks" min="0.1" step="0.1" placeholder="예: 26"> 주 <span class="badge warnb">자동 계산 아님</span></div>
+      </div>
+      <div class="field wide period" id="periodLine">시작일과 종료일을 입력하면 조사기간과 평균 산정 주수를 보여 줍니다. 8자리(20260301) 또는 2026-03-01 형식, 기간(20260301~20260831)을 붙여 넣어도 됩니다.</div>
+      <div class="field wide">
+        <span class="label">공간정보 XLSX/CSV <em class="opt">선택</em></span>
+        <label class="drop small" id="dropMaster" for="fileMaster" tabindex="0">
+          <input type="file" id="fileMaster" accept=".xlsx,.csv">
+          <span class="drop-main" id="masterText">공간정보 파일 선택(예: 공간정보_261111.xlsx의 호실현황 시트)</span>
+          <span class="drop-sub" id="masterSub">출입기록이 없는 호실을 찾을 때만 씁니다. 없어도 분석할 수 있습니다.</span>
+        </label>
+        <button type="button" class="btn link hidden" id="btnMasterClear">공간정보 빼기</button>
+      </div>
+    </div>
+    <p class="note">기간은 원본 '일시'의 날짜 부분으로 판단하며 <b>시작일과 종료일을 모두 포함</b>합니다(예: 20260401~20260430 → 4월 1일 00:00:00 ~ 4월 30일 23:59:59). 기간 밖 기록은 출입횟수와 주간 평균 모두에서 빠집니다. 조건을 바꾸면 반드시 다시 분석하며 이전 결과를 재사용하지 않습니다.</p>
+    <div class="actions">
+      <button id="btnRun" class="btn primary" type="button" disabled>분석 실행</button>
+      <span id="setupMsg" class="msg"></span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="progress" aria-live="polite">
+    <h2>분석 중</h2>
+    <ol class="stages" id="stages"></ol>
+    <p class="progline" id="progLine"></p>
+    <div class="actions"><button id="btnCancel" class="btn" type="button">분석 취소</button></div>
+  </section>
+
+  <section class="card error hidden" id="errorBox" role="alert">
+    <h2>분석하지 못했습니다</h2>
+    <p id="errorText"></p>
+  </section>
+
+  <section class="hidden" id="result">
+    <div class="stale hidden" id="staleBanner">입력값(파일·기간·주수 방식)이 바뀌었습니다. 아래 결과는 이전 조건의 결과이며, 새 조건으로 보려면 <b>분석 실행</b>을 다시 누르세요.</div>
+    <div class="resulthead">
+      <div>
+        <h2>② 분석 결과</h2>
+        <p class="sub" id="resultMeta"></p>
+        <p class="periodinfo" id="periodInfo"></p>
+      </div>
+      <div class="actions">
+        <a id="dlAll" class="btn" href="#" download>엑셀 저장(전체)</a>
+        <a id="dlFiltered" class="btn primary" href="#" download>엑셀 저장(현재 필터 결과)</a>
+      </div>
+    </div>
+    <div class="saved hidden" id="savedBox"><span id="savedText"></span> <button type="button" class="btn ghost" id="btnOpenFolder">폴더 열기</button></div>
+    <div class="stats">
+      <div class="stat"><span>원본 전체 건수</span><b id="sTotal">-</b></div>
+      <div class="stat"><span>분석 인정 건수(기간 내)</span><b id="sAccepted">-</b></div>
+      <div class="stat"><span>인정 고유 호실 수</span><b id="sRooms">-</b></div>
+      <div class="stat"><span>인식 건물 수</span><b id="sBuildings">-</b></div>
+    </div>
+    <div id="warnings"></div>
+
+    <div class="card">
+      <div class="filters">
+        <div class="bpick">
+          <button type="button" class="btn select" id="bToggle" aria-expanded="false">전체 건물</button>
+          <div class="bpanel hidden" id="bPanel">
+            <div class="bpanel-head"><input type="search" id="bSearch" placeholder="건물명 검색"><button type="button" class="btn link" id="bAll">전체 건물</button></div>
+            <div class="blist" id="bList"></div>
+          </div>
+        </div>
+        <label class="flabel">주간 평균
+          <select id="fWeekly">
+            <option value="all">전체</option>
+            <option value="zero">주 0회(기간 내 출입기록 0건)</option>
+            <option value="lt1">주 1회 미만</option>
+            <option value="lt2">주 2회 미만</option>
+            <option value="lt5">주 5회 미만</option>
+          </select>
+        </label>
+        <input type="search" id="fQ" placeholder="호실 검색 (예: 111, B105, 101-3)" aria-label="호실 검색">
+        <label class="flabel">정렬
+          <select id="fSort">
+            <option value="building:asc">건물명·호실 오름차순</option>
+            <option value="building:desc">건물명·호실 내림차순</option>
+            <option value="room:asc">호실 번호 오름차순</option>
+            <option value="room:desc">호실 번호 내림차순</option>
+            <option value="weekly:asc">주간 평균 낮은 순</option>
+            <option value="weekly:desc">주간 평균 높은 순</option>
+          </select>
+        </label>
+      </div>
+      <p class="notice hidden" id="filterNotice"></p>
+      <p class="count" id="countLine"></p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>건물명</th><th>호실</th><th class="num">총 출입횟수</th><th class="num">주간 평균 출입횟수</th><th>자료상태</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="pager"></div>
+    </div>
+
+    <details class="card" id="bSummaryBox">
+      <summary>건물별 요약</summary>
+      <div class="tablewrap"><table><thead><tr><th>건물명</th><th class="num">목록상 전체 호실</th><th class="num">기록 있는 호실</th><th class="num">기록 있으나 목록에 없음</th><th class="num">0건 호실</th><th class="num">총 출입횟수</th></tr></thead><tbody id="bSummary"></tbody></table></div>
+    </details>
+    <details class="card" id="verifyBox">
+      <summary>분석 검증(건수 대조)</summary>
+      <div id="verify"></div>
+    </details>
+    <p class="foot" id="foot"></p>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

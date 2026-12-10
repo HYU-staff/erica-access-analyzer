@@ -1,0 +1,19 @@
+# 실행 환경·임시 파일
+.venv/
+__pycache__/
+*.pyc
+_work/
+
+# 분석 결과(사용자 PC 자료 기반) — 커밋하지 않는다
+결과/
+
+# 출입 원본·정제기록은 절대 커밋하지 않는다
+*출입내역*.csv
+01_정제기록.csv
+*.xlsx
+
+# EXE 빌드 산출물(BUILD_EXE.cmd 로 다시 만든다)
+release/
+build/work/
+build/app.ico
+*.spec.bak

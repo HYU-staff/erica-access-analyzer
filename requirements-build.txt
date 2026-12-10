@@ -1,0 +1,17 @@
+# 개발자 PC에서 EXE 를 만들 때만 필요(최종 사용자 PC에는 설치하지 않음). Windows + Python 3.13.3 에서 확인한 고정 버전.
+openpyxl==3.1.5
+et_xmlfile==2.0.0
+pywebview==6.2.1
+pythonnet==3.2.1
+clr_loader==0.3.1
+proxy_tools==0.1.0
+bottle==0.13.5
+typing_extensions==4.16.0
+cffi==2.1.1
+pycparser==3.12
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+altgraph==0.17.5
+pefile==2024.8.26
+pywin32-ctypes==0.2.3
+packaging==26.4
